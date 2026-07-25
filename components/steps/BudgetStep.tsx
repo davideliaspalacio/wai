@@ -10,6 +10,7 @@ import { BudgetInputSchema, type BudgetInput, type Currency } from "@/lib/schema
 import { stepBySlug } from "@/lib/steps";
 import { useStepNav } from "./nav";
 import { budgetFeedback, CURRENCY_SYMBOL } from "@/lib/logic/budget";
+import { ORIGIN_CITIES } from "@/lib/data/origins";
 import { cn } from "@/lib/cn";
 
 const meta = stepBySlug("budget")!;
@@ -28,6 +29,7 @@ export function BudgetStep() {
   const [currency, setCurrency] = useState<Currency>(saved?.currency ?? "USD");
   const [travelers, setTravelers] = useState(saved?.travelers ?? 2);
   const [includesFlights, setIncludesFlights] = useState(saved?.includesFlights ?? false);
+  const [origin, setOrigin] = useState<string | undefined>(saved?.origin);
 
   const nights = duration?.nights ?? 7;
   const selected = destinations?.selected ?? [];
@@ -37,6 +39,7 @@ export function BudgetStep() {
     currency,
     travelers,
     includesFlights,
+    origin,
   };
   const valid = BudgetInputSchema.safeParse(candidate).success;
   const feedback = valid ? budgetFeedback(candidate, selected, nights) : null;
@@ -135,6 +138,34 @@ export function BudgetStep() {
               )}
             >
               {opt.label}
+            </button>
+          ))}
+        </div>
+      </fieldset>
+
+      {/* origin — lets us show real flight prices later, not required to continue */}
+      <fieldset className="mt-8">
+        <legend className="text-sm text-muted">
+          Where are you flying from? <span className="text-muted/70">(optional)</span>
+        </legend>
+        <p className="mt-1 text-xs text-muted">
+          This lets us show real flight prices and booking links later.
+        </p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {ORIGIN_CITIES.map((o) => (
+            <button
+              key={o.code}
+              type="button"
+              onClick={() => setOrigin(origin === o.code ? undefined : o.code)}
+              aria-pressed={origin === o.code}
+              className={cn(
+                "rounded-full border px-3 py-1.5 text-sm transition-colors cursor-pointer",
+                origin === o.code
+                  ? "border-moss bg-moss/8 text-ink"
+                  : "border-hairline bg-surface text-muted hover:border-ink/30",
+              )}
+            >
+              {o.city}
             </button>
           ))}
         </div>

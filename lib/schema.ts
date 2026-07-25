@@ -127,6 +127,7 @@ export const BudgetInputSchema = z.object({
   currency: CurrencyEnum,
   travelers: z.number().int().min(1).max(20),
   includesFlights: z.boolean(),
+  origin: z.string().optional(), // IATA code — where they're flying from
 });
 export type BudgetInput = z.infer<typeof BudgetInputSchema>;
 

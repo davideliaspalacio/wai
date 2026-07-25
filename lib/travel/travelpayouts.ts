@@ -42,11 +42,11 @@ function departMonth(brief: TripBrief): string {
     .slice(0, 7);
 }
 
-/** Live cheapest flights per selected city from an assumed origin (TP_ORIGIN). */
+/** Live cheapest flights per selected city from the lead's origin (falls back to TP_ORIGIN). */
 export async function tpFlights(brief: TripBrief): Promise<FlightOption[]> {
   const token = process.env.TRAVELPAYOUTS_TOKEN;
   if (!token) return [];
-  const origin = (process.env.TP_ORIGIN || "NYC").toUpperCase();
+  const origin = (brief.budget.origin || process.env.TP_ORIGIN || "NYC").toUpperCase();
   const dep = departMonth(brief);
   const mk = marker();
   const slugs = brief.destinations.selected.slice(0, 3);

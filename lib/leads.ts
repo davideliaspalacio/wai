@@ -3,6 +3,13 @@ import path from "path";
 import { createClient } from "@supabase/supabase-js";
 import type { TripBrief, Contact } from "./schema";
 import type { TravelerReview } from "./ai/review";
+import type { TripPrepNotes } from "./ai/prepNotes";
+import {
+  type PlanningChecklist,
+  type ChecklistKey,
+  type ChecklistStatus,
+  defaultPlanning,
+} from "./planning";
 
 export type StoredLead = {
   id: string;
@@ -13,7 +20,18 @@ export type StoredLead = {
   score: number;
   brief: TripBrief;
   review: TravelerReview | null;
+  planning: PlanningChecklist;
+  prepNotes: TripPrepNotes | null;
 };
+
+/** Backfills leads written before `planning`/`prepNotes` existed. */
+function withDefaults(lead: Omit<StoredLead, "planning" | "prepNotes"> & Partial<Pick<StoredLead, "planning" | "prepNotes">>): StoredLead {
+  return {
+    ...lead,
+    planning: lead.planning ?? defaultPlanning(),
+    prepNotes: lead.prepNotes ?? null,
+  };
+}
 
 export function leadFromBrief(brief: TripBrief, review: TravelerReview | null): StoredLead {
   return {
@@ -25,6 +43,8 @@ export function leadFromBrief(brief: TripBrief, review: TravelerReview | null): 
     score: brief.qualification.score,
     brief,
     review,
+    planning: defaultPlanning(),
+    prepNotes: null,
   };
 }
 
@@ -35,6 +55,23 @@ function supabase() {
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) return null;
   return createClient(url, key, { auth: { persistSession: false } });
+}
+
+const SUPABASE_COLUMNS = "id, created_at, name, email, qualified, score, brief, review, planning, prep_notes";
+
+function rowToLead(r: Record<string, unknown>): StoredLead {
+  return withDefaults({
+    id: r.id as string,
+    createdAt: r.created_at as string,
+    name: r.name as string,
+    email: r.email as string,
+    qualified: r.qualified as boolean,
+    score: r.score as number,
+    brief: r.brief as TripBrief,
+    review: (r.review as TravelerReview | null) ?? null,
+    planning: (r.planning as PlanningChecklist | null) ?? undefined,
+    prepNotes: (r.prep_notes as TripPrepNotes | null) ?? undefined,
+  });
 }
 
 /* -------------------------- local dev store ------------------------- */
@@ -48,7 +85,8 @@ function leadsFile() {
 async function readLocal(): Promise<StoredLead[]> {
   try {
     const raw = await fs.readFile(leadsFile(), "utf8");
-    return JSON.parse(raw) as StoredLead[];
+    const parsed = JSON.parse(raw) as StoredLead[];
+    return parsed.map(withDefaults);
   } catch {
     return [];
   }
@@ -74,6 +112,8 @@ export async function saveLead(lead: StoredLead): Promise<void> {
       score: lead.score,
       brief: lead.brief,
       review: lead.review,
+      planning: lead.planning,
+      prep_notes: lead.prepNotes,
     });
     if (error) throw error;
     return;
@@ -90,20 +130,11 @@ export async function listLeads(): Promise<StoredLead[]> {
   if (sb) {
     const { data, error } = await sb
       .from("submissions")
-      .select("id, created_at, name, email, qualified, score, brief, review")
+      .select(SUPABASE_COLUMNS)
       .order("created_at", { ascending: false })
       .limit(500);
     if (error) throw error;
-    return (data ?? []).map((r) => ({
-      id: r.id,
-      createdAt: r.created_at,
-      name: r.name,
-      email: r.email,
-      qualified: r.qualified,
-      score: r.score,
-      brief: r.brief as TripBrief,
-      review: (r.review as TravelerReview | null) ?? null,
-    }));
+    return (data ?? []).map((r) => rowToLead(r as Record<string, unknown>));
   }
   const all = await readLocal();
   return all.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
@@ -114,21 +145,12 @@ export async function getLead(id: string): Promise<StoredLead | null> {
   if (sb) {
     const { data, error } = await sb
       .from("submissions")
-      .select("id, created_at, name, email, qualified, score, brief, review")
+      .select(SUPABASE_COLUMNS)
       .eq("id", id)
       .maybeSingle();
     if (error) throw error;
     if (!data) return null;
-    return {
-      id: data.id,
-      createdAt: data.created_at,
-      name: data.name,
-      email: data.email,
-      qualified: data.qualified,
-      score: data.score,
-      brief: data.brief as TripBrief,
-      review: (data.review as TravelerReview | null) ?? null,
-    };
+    return rowToLead(data as Record<string, unknown>);
   }
   const all = await readLocal();
   return all.find((l) => l.id === id) ?? null;
@@ -157,6 +179,47 @@ export async function updateLeadContact(id: string, contact: Contact): Promise<S
     email: contact.email,
     brief: { ...all[idx].brief, contact },
   };
+  await writeLocal(all);
+  return all[idx];
+}
+
+/** Set a single checklist item's status (spec: mark flights booked, visa handled, etc.). */
+export async function updateLeadPlanning(
+  id: string,
+  key: ChecklistKey,
+  status: ChecklistStatus,
+): Promise<StoredLead | null> {
+  const sb = supabase();
+  if (sb) {
+    const existing = await getLead(id);
+    if (!existing) return null;
+    const planning = { ...existing.planning, [key]: status };
+    const { error } = await sb.from("submissions").update({ planning }).eq("id", id);
+    if (error) throw error;
+    return { ...existing, planning };
+  }
+  const all = await readLocal();
+  const idx = all.findIndex((l) => l.id === id);
+  if (idx < 0) return null;
+  all[idx] = { ...all[idx], planning: { ...all[idx].planning, [key]: status } };
+  await writeLocal(all);
+  return all[idx];
+}
+
+/** Cache AI-generated prep notes so they're computed once per lead. */
+export async function updateLeadPrepNotes(id: string, notes: TripPrepNotes): Promise<StoredLead | null> {
+  const sb = supabase();
+  if (sb) {
+    const existing = await getLead(id);
+    if (!existing) return null;
+    const { error } = await sb.from("submissions").update({ prep_notes: notes }).eq("id", id);
+    if (error) throw error;
+    return { ...existing, prepNotes: notes };
+  }
+  const all = await readLocal();
+  const idx = all.findIndex((l) => l.id === id);
+  if (idx < 0) return null;
+  all[idx] = { ...all[idx], prepNotes: notes };
   await writeLocal(all);
   return all[idx];
 }

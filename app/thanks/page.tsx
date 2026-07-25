@@ -37,6 +37,22 @@ export default async function ThanksPage({
         <>
           <TripSummary brief={lead.brief} />
           {lead.review && <TravelerProfile review={lead.review} />}
+
+          <div className="mt-8 flex flex-wrap items-center gap-5 rounded-2xl border border-moss/30 bg-moss/6 p-6">
+            <div className="flex-1 min-w-[220px]">
+              <p className="font-serif text-xl text-ink">Ready to start booking?</p>
+              <p className="mt-1 text-sm text-muted">
+                See real flight and hotel options, and track everything left to
+                sort — visa, vaccines, insurance, and more.
+              </p>
+            </div>
+            <Link
+              href={`/trip/${lead.id}`}
+              className="inline-flex items-center gap-2 rounded-full bg-moss px-6 py-3 text-sm font-medium text-paper transition-colors hover:bg-moss/90"
+            >
+              Continue planning
+            </Link>
+          </div>
         </>
       ) : (
         <p className="mt-8 text-muted">
