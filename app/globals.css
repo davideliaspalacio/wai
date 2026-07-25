@@ -1,0 +1,80 @@
+@import "tailwindcss";
+
+/*
+  Trip Intake — design tokens (spec §7)
+  Two accents only: moss is affirmative, clay is friction.
+  The app is intentionally light ("paper"); everything stays flat
+  except the route rail.
+*/
+@theme {
+  --color-ink: #16181a; /* text, rules */
+  --color-paper: #fbfaf7; /* page */
+  --color-surface: #ffffff; /* cards */
+  --color-moss: #2f6b57; /* accent, selection, progress */
+  --color-clay: #c4643c; /* warnings, budget tension */
+  --color-muted: #6e7375; /* helper text */
+
+  /* Fonts wired from next/font in app/layout.tsx */
+  --font-serif: var(--font-instrument-serif); /* question headings */
+  --font-sans: var(--font-geist-sans); /* body + UI */
+  --font-mono: var(--font-geist-mono); /* numbers */
+
+  /* A single hairline used for the rail + rules */
+  --color-hairline: color-mix(in srgb, #16181a 12%, transparent);
+}
+
+:root {
+  color-scheme: light;
+}
+
+html {
+  background: var(--color-paper);
+  color: var(--color-ink);
+}
+
+body {
+  font-family: var(--font-sans, ui-sans-serif, system-ui, sans-serif);
+  font-size: 16px;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+/* Numeric utility — anything countable reads as a planning instrument */
+.tabular {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
+}
+
+/* Visible focus everywhere — accessibility quality floor (spec §7) */
+:focus-visible {
+  outline: 2px solid var(--color-moss);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Respect reduced motion: kill transforms, keep opacity (spec §7) */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* Free-text inputs and controls inherit the paper aesthetic */
+input,
+textarea,
+button,
+select {
+  font: inherit;
+  color: inherit;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--color-moss) 22%, transparent);
+}
